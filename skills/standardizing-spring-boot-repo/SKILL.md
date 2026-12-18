@@ -119,7 +119,7 @@ In `deployment/prod/docker-compose.yaml`:
 
 ### 6. Onboarding `README.md`, `AGENTS.md`, & `BRIEF.md`
 
-1. Rewrite `README.md` following the streamlined section checklist in [references/templates.md](./references/templates.md): tech stack, prerequisites, structure (noting gitignored `.env` files), env var tables (`8090` dev, `8091` prod, `IMAGE_TAG=latest`, `UID`/`GID` ownership), self-contained IDE-only dev steps (with `.env` copy commands and `{"status":"UP"}` health check), self-contained prod Docker steps (`docker compose pull`, `UID`/`GID` ownership check, `up -d`, day-2 stop/update commands, omitting local Docker build), a single-line dev Swagger UI link under `Access API Endpoints Easily` (omitting prod Swagger UI, `Build & Test`, `API Overview`, and Postman links), and the **SonarQube Cloud** Quality Gate standard badge at the very bottom.
+1. Rewrite `README.md` following the streamlined section checklist in [references/templates.md](./references/templates.md): tech stack, prerequisites, structure (noting gitignored `.env` files), env var tables (`8090` dev, `8091` prod, `IMAGE_TAG=latest`, `UID`/`GID` ownership), self-contained IDE-only dev steps (with `.env` copy commands and `{"status":"UP"}` health check), self-contained prod Docker steps (`docker compose pull`, `UID`/`GID` ownership check, `up -d`, day-2 stop/update commands, omitting local Docker build), a single-line dev Swagger UI link under `Access API Endpoints Easily` (omitting prod Swagger UI, `Build & Test`, `API Overview`, and Postman links), and the **SonarQube Cloud** badges (Quality Gate Status, Reliability Rating, Maintainability Rating, Security Rating) at the very bottom.
 2. Generate `AGENTS.md` and `BRIEF.md` at the repository root based on the inspected project context (see [references/templates.md](./references/templates.md)):
    - `AGENTS.md`: concise AI agent instructions covering stack/build commands, Error Prone/NullAway or static analysis rules, package layout & coding conventions, security/domain invariants, test rules, and installed `.agents/skills/` references.
    - `BRIEF.md`: concise high-level project brief summarizing service purpose, core endpoints/flows, key architectural & security decisions, environment/deployment layout, and maintenance gotchas.
@@ -136,7 +136,7 @@ In `deployment/prod/docker-compose.yaml`:
    gh repo edit <owner>/<repo> --add-topic <topic1> --add-topic <topic2>
    ```
 
-### 8. SonarQube Cloud Tags, Notifications & `README.md` Badge
+### 8. SonarQube Cloud Tags, Notifications & `README.md` Badges
 
 Using `SONAR_TOKEN` (HTTP Basic auth with token as username and empty password, `-u "$SONAR_TOKEN:"`) against `https://sonarcloud.io`:
 
@@ -165,15 +165,15 @@ Using `SONAR_TOKEN` (HTTP Basic auth with token as username and empty password, 
      done
      ```
 
-3. **`README.md` Quality Gate Standard Badge (Bottom of File):**
-   - Add the **Code Quality** section at the very bottom of `README.md` with the SonarQube Cloud **Quality Gate** standard badge formatted cleanly per [references/templates.md](./references/templates.md) (including `&token=<badge-token>` if the SonarCloud project is private).
+3. **`README.md` Badges (Bottom of File):**
+   - Add the **Code Quality** section at the very bottom of `README.md` with the SonarQube Cloud badges — **Quality Gate Status**, **Reliability Rating** (`reliability_rating`), **Maintainability Rating** (`sqale_rating`), and **Security Rating** (`security_rating`) — formatted cleanly per [references/templates.md](./references/templates.md) (including `&token=<badge-token>` if the SonarCloud project is private).
 
 ## Verification
 
 - Check `.agents/skills/` and `skills-lock.json` to confirm the companion project skills are installed.
 - Run `git status` and `git ls-files` to confirm `.env`, `.gradle/`, and `.mvn/` are untracked while `.env.example` files are ready to commit, and local `.env` files still exist on disk.
 - Run `./gradlew build` (or `.\gradlew.bat build` on Windows) to verify compilation, static analysis, and tests pass without needing `.env` loaded.
-- Check `README.md`, `AGENTS.md`, `BRIEF.md`, and `.env.example` for stale defaults, personal filesystem paths, or `file:///` links, and confirm the SonarQube Cloud Quality Gate standard badge appears cleanly at the bottom of `README.md`.
+- Check `README.md`, `AGENTS.md`, `BRIEF.md`, and `.env.example` for stale defaults, personal filesystem paths, or `file:///` links, and confirm the SonarQube Cloud badges (Quality Gate Status, Reliability Rating, Maintainability Rating, Security Rating) appear cleanly at the bottom of `README.md`.
 - Run `gh repo view <owner>/<repo> --json repositoryTopics` to confirm the repository topics reflect the project context and stay within 20 topics.
 - Query `https://sonarcloud.io/api/components/show?component=<sonar-project-key>` and `https://sonarcloud.io/api/notifications/list` to confirm SonarQube Cloud tags and the three notifications (`CeReportTaskFailure`, `NewAlerts`, `NewIssues`) are active.
 
