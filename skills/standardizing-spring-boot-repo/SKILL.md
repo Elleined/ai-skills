@@ -7,13 +7,27 @@ description: Use when refactoring, modernizing, or onboarding-proofing a Java/Gr
 
 ## Overview
 
-Apply a consistent baseline across project AI skills, `AGENTS.md` & `BRIEF.md`, CI, dependency updates, Git/Docker ignore rules, zero-config Spring properties, hardened production Docker Compose, developer onboarding docs, and GitHub repository topics without breaking local `.env` files or test suites.
+Apply a consistent baseline across project AI skills, `AGENTS.md` & `BRIEF.md`, CI, dependency updates, Git/Docker ignore rules, zero-config Spring properties, hardened production Docker Compose, developer onboarding docs, GitHub repository topics, and SonarQube Cloud metadata, notifications, and `README.md` badges without breaking local `.env` files or test suites.
 
 Reference templates live in [references/templates.md](./references/templates.md).
 
 ## Workflow
 
 Inspect `build.gradle`, `settings.gradle`, `Dockerfile`, `src/main/resources/application.properties`, `src/test/resources/application.properties`, `.github/`, and `deployment/` before editing so every name, port, Java version, context path, and JAR filename matches the target project.
+
+### 0. Prerequisites Gate (GitHub & SonarQube Cloud)
+
+Before applying changes (especially repository topics, SonarQube Cloud setup, and `README.md` badges), verify that both **GitHub** and **SonarQube Cloud** are configured. If either is missing or unauthenticated, stop and ask the user to configure it first before continuing:
+
+1. **GitHub:**
+   - Confirm a GitHub `origin` remote exists (`git remote -v`).
+   - Confirm `gh` CLI is authenticated (`gh auth status`). If not, have the user run `gh auth login`.
+2. **SonarQube Cloud:**
+   - Confirm `SONAR_TOKEN` is available in the shell environment (generated from **sonarcloud.io -> My Account -> Security**; never commit it to `.env` or Git).
+   - Confirm the project is imported into SonarQube Cloud (`sonarcloud.io`) and obtain:
+     - Organization key (`<sonar-org>`) and project key (`<sonar-project-key>`).
+     - If the project is **private**, obtain the **project badge token** from **Project Information -> Badges** in SonarQube Cloud (needed for `README.md` badge URLs).
+   - If the project uses CI-based Sonar analysis (instead of SonarCloud Automatic Analysis), confirm `SONAR_TOKEN` is also configured in GitHub Actions secrets (`gh secret set SONAR_TOKEN`).
 
 ### 1. Install Project AI Skills
 
@@ -92,14 +106,12 @@ In `deployment/prod/docker-compose.yaml`:
 
 ### 6. Onboarding `README.md`, `AGENTS.md`, & `BRIEF.md`
 
-1. Rewrite `README.md` following the streamlined section checklist in [references/templates.md](./references/templates.md): tech stack, prerequisites, structure (noting gitignored `.env` files), env var tables (`8090` dev, `8091` prod, `IMAGE_TAG=latest`, `UID`/`GID` ownership), self-contained IDE-only dev steps (with `.env` copy commands and `{"status":"UP"}` health check), self-contained prod Docker steps (`docker compose pull`, `UID`/`GID` ownership check, `up -d`, day-2 stop/update commands, omitting local Docker build), and a single-line dev Swagger UI link under `Access API Endpoints Easily` (omitting prod Swagger UI, `Build & Test`, `API Overview`, and Postman links).
+1. Rewrite `README.md` following the streamlined section checklist in [references/templates.md](./references/templates.md): tech stack, prerequisites, structure (noting gitignored `.env` files), env var tables (`8090` dev, `8091` prod, `IMAGE_TAG=latest`, `UID`/`GID` ownership), self-contained IDE-only dev steps (with `.env` copy commands and `{"status":"UP"}` health check), self-contained prod Docker steps (`docker compose pull`, `UID`/`GID` ownership check, `up -d`, day-2 stop/update commands, omitting local Docker build), a single-line dev Swagger UI link under `Access API Endpoints Easily` (omitting prod Swagger UI, `Build & Test`, `API Overview`, and Postman links), and the **SonarQube Cloud** badges section at the very bottom.
 2. Generate `AGENTS.md` and `BRIEF.md` at the repository root based on the inspected project context (see [references/templates.md](./references/templates.md)):
    - `AGENTS.md`: concise AI agent instructions covering stack/build commands, Error Prone/NullAway or static analysis rules, package layout & coding conventions, security/domain invariants, test rules, and installed `.agents/skills/` references.
    - `BRIEF.md`: concise high-level project brief summarizing service purpose, core endpoints/flows, key architectural & security decisions, environment/deployment layout, and maintenance gotchas.
 
 ### 7. GitHub Repository Topics
-
-If the repository has a GitHub remote and `gh` CLI is available:
 
 1. Inspect existing topics first so nothing curated is lost:
    ```bash
@@ -111,13 +123,49 @@ If the repository has a GitHub remote and `gh` CLI is available:
    gh repo edit <owner>/<repo> --add-topic <topic1> --add-topic <topic2>
    ```
 
+### 8. SonarQube Cloud Metadata, Notifications & `README.md` Badges
+
+Using `SONAR_TOKEN` (HTTP Basic auth with token as username and empty password, `-u "$SONAR_TOKEN:"`) against `https://sonarcloud.io`:
+
+1. **Description & Tags (from project context):**
+   - Inspect existing component info and tags first so curated tags are preserved:
+     ```bash
+     curl -s -u "$SONAR_TOKEN:" "https://sonarcloud.io/api/components/show?component=<sonar-project-key>"
+     ```
+   - Derive a concise one-line description and lowercase hyphenated tags from the inspected project context (e.g., `java`, `spring-boot`, `gradle`, `docker`, `rest-api`, domain keywords).
+   - Set tags (merging existing + new, comma-separated, no spaces):
+     ```bash
+     curl -s -u "$SONAR_TOKEN:" -X POST "https://sonarcloud.io/api/project_tags/set" \
+       -d "project=<sonar-project-key>" \
+       -d "tags=<merged-comma-separated-tags>"
+     ```
+   - Set project description:
+     - If the repo uses `sonar-project.properties` or the Gradle `org.sonarqube` plugin, set `sonar.projectDescription=<concise-description>` so CI/scanner updates it on analysis.
+     - Otherwise (e.g., SonarCloud Automatic Analysis without `sonar-project.properties`), SonarCloud does not expose a public REST API for project description; update it in **Project Information -> Description** in the SonarQube Cloud UI (via browser automation if available, or provide the exact description for the user to paste).
+
+2. **Project Notifications:**
+   - Check existing subscriptions via `GET https://sonarcloud.io/api/notifications/list`.
+   - Enable the three project-level email notifications (`CeReportTaskFailure` for background task failure, `NewAlerts` for quality gate status changes, and `NewIssues` for new issues) using the template in [references/templates.md](./references/templates.md):
+     ```bash
+     for type in CeReportTaskFailure NewAlerts NewIssues; do
+       curl -s -u "$SONAR_TOKEN:" -X POST "https://sonarcloud.io/api/notifications/add" \
+         -d "project=<sonar-project-key>" \
+         -d "type=$type" \
+         -d "channel=EmailNotificationChannel"
+     done
+     ```
+
+3. **`README.md` Badges (Bottom of File):**
+   - Add the **SonarQube Cloud** section at the very bottom of `README.md` with **Quality Gate Status**, **Security Rating**, **Reliability Rating**, and **Maintainability Rating** badges formatted cleanly per [references/templates.md](./references/templates.md) (including `&token=<badge-token>` if the SonarCloud project is private).
+
 ## Verification
 
 - Check `.agents/skills/` and `skills-lock.json` to confirm the companion project skills are installed.
 - Run `git status` and `git ls-files` to confirm `.env`, `.gradle/`, and `.mvn/` are untracked while `.env.example` files are ready to commit, and local `.env` files still exist on disk.
 - Run `./gradlew build` (or `.\gradlew.bat build` on Windows) to verify compilation, static analysis, and tests pass without needing `.env` loaded.
-- Check `README.md`, `AGENTS.md`, `BRIEF.md`, and `.env.example` for stale defaults, personal filesystem paths, or `file:///` links.
-- Run `gh repo view <owner>/<repo> --json repositoryTopics` (when applicable) to confirm the repository topics reflect the project context and stay within 20 topics.
+- Check `README.md`, `AGENTS.md`, `BRIEF.md`, and `.env.example` for stale defaults, personal filesystem paths, or `file:///` links, and confirm the SonarQube Cloud badges (`Quality Gate Status`, `Security Rating`, `Reliability Rating`, `Maintainability Rating`) appear cleanly at the bottom of `README.md`.
+- Run `gh repo view <owner>/<repo> --json repositoryTopics` to confirm the repository topics reflect the project context and stay within 20 topics.
+- Query `https://sonarcloud.io/api/components/show?component=<sonar-project-key>` and `https://sonarcloud.io/api/notifications/list` to confirm SonarQube Cloud tags and the three notifications (`CeReportTaskFailure`, `NewAlerts`, `NewIssues`) are active.
 
 ## Common Mistakes
 

@@ -268,6 +268,7 @@ Include these sections in order using repo-relative links (never local `file:///
 6. **Setup & Running in Development Mode** (zero-config defaults, `cp` / PowerShell `Copy-Item` commands for `deployment/dev/.env`, IDE run instructions for `<MainApplication>` loading `deployment/dev/.env` in Run Configurations — omit manual terminal `bootRun` commands; health check `http://localhost:8090/<context-path>/actuator/health` expecting `{"status":"UP"}` + dev Swagger UI URL)
 7. **Setup & Running in Production Mode (Docker)** (`cp deployment/prod/.env.example deployment/prod/.env`, checklist of required/key settings including `ALLOWED_ORIGINS`, `UID`/`GID` via `id -u`/`id -g` for non-root `read_only: true` containers, `PORT=8091`, `IMAGE_TAG=latest`, `SPRING_OPENAPI_ENABLED=false`; host volume prep if applicable; `docker compose pull` then `docker compose up -d`; `ps`, `logs -f`, prod health check `http://localhost:8091/<context-path>/actuator/health` expecting `{"status":"UP"}`; day-2 `docker compose down` and `docker compose pull && docker compose up -d`; omit local Docker build instructions)
 8. **Access API Endpoints Easily** (single line for dev Swagger UI: `http://localhost:8090/<context-path>/swagger-ui/index.html`; omit prod Swagger UI, `Build & Test`, `API Overview`, and Postman links)
+9. **SonarQube Cloud Badges** (at the very bottom of `README.md`; see Section 8 below)
 
 ## 7. `AGENTS.md` & `BRIEF.md` Outlines
 
@@ -286,3 +287,18 @@ Keep high-level and scannable (for humans returning to the project):
 2. **Core Flows & Endpoints:** Main modules, request/response lifecycle, and storage/external integrations.
 3. **Key Design Decisions:** Notable trade-offs and security/reliability choices made in the codebase.
 4. **Operations Snapshot:** Dev (`8090`) vs prod (`8091` Docker Compose) entry points, required env vars, and known gotchas.
+
+## 8. SonarQube Cloud Badges (`README.md` Bottom Section)
+
+Place this section at the very bottom of `README.md`. For **public** SonarCloud projects, omit `&token=<badge-token>`; for **private** projects, include `&token=<badge-token>` from **Project Information -> Badges**:
+
+```markdown
+---
+
+## Code Quality
+
+[![Quality Gate Status](https://sonarcloud.io/api/project_badges/quality_gate?project=<sonar-project-key>&token=<badge-token>)](https://sonarcloud.io/summary/overall?id=<sonar-project-key>)
+[![Security Rating](https://sonarcloud.io/api/project_badges/measure?project=<sonar-project-key>&metric=security_rating&token=<badge-token>)](https://sonarcloud.io/summary/overall?id=<sonar-project-key>)
+[![Reliability Rating](https://sonarcloud.io/api/project_badges/measure?project=<sonar-project-key>&metric=reliability_rating&token=<badge-token>)](https://sonarcloud.io/summary/overall?id=<sonar-project-key>)
+[![Maintainability Rating](https://sonarcloud.io/api/project_badges/measure?project=<sonar-project-key>&metric=sqale_rating&token=<badge-token>)](https://sonarcloud.io/summary/overall?id=<sonar-project-key>)
+```
