@@ -5,7 +5,7 @@ description: Use when upgrading or migrating a Java Spring Boot 3.x/3.5 applicat
 
 # Spring Boot 3.5 to 4.2 Migration
 
-Upgrade Spring Boot 3.5 applications to Spring Boot 4.2 systematically: eliminate 3.5 deprecations first, adopt modular starters and Jackson 3, enable NullAway JSpecify mode, audit silent runtime shifts, and prove the migration with passing `test` and `build` runs.
+Upgrade Spring Boot 3.5 applications to Spring Boot 4.2 systematically: write unit tests before migrating, eliminate 3.5 deprecations, adopt modular starters and Jackson 3, enable NullAway JSpecify mode, prove the migration with passing `test` and `build` runs, and remove the one-time setup/migration skills once verified.
 
 **Violating the letter of the verification rules is violating the spirit of the rules.** Never report a migration done from compilation alone or defer testing to CI.
 
@@ -19,12 +19,14 @@ Upgrade Spring Boot 3.5 applications to Spring Boot 4.2 systematically: eliminat
 
 Follow this order to avoid debugging layered failures simultaneously:
 
-1. **Prep on 3.5.x first:** Upgrade to the latest Spring Boot `3.5.x` patch on a dedicated branch, fix all compiler deprecation warnings (deprecated APIs in 3.x are removed in 4.0), and check third-party compatibility (Servlet 6.1, Jakarta EE 11, Springdoc 3.x, Testcontainers 2.x).
-2. **Audit transitive `javax.*` & baseline:** Require Java 17+ (21/25 recommended) and Gradle `8.14+` / `9.x` (or Maven 3.9+). Inspect dependencies (`./gradlew dependencies` or `mvn dependency:tree`) for lingering `javax.*` artifacts and exclude/upgrade them.
-3. **Update build, modular starters, and NullAway:** Bump `org.springframework.boot` to `4.2.0`, replace monolithic starters with modular `4.x` starters and `*-test` starters, and add `option("NullAway:JSpecifyMode", "true")` (see NullAway section below).
-4. **Update code & test slices:** Move `@WebMvcTest`/`@AutoConfigureMockMvc` packages, switch `com.fasterxml.jackson.databind.*` to `tools.jackson.databind.*`, replace `@MockBean`/`@SpyBean` with `@MockitoBean`/`@MockitoSpyBean`, and update Spring Security 7 DSL/path patterns.
-5. **Audit properties with migrator:** Temporarily add `spring-boot-properties-migrator` at `runtimeOnly` / `runtime`, run tests/startup to catch renamed or removed `application.properties`/`yml` keys, update them, then **remove** the migrator dependency.
-6. **Verify with `test` and `build`:** Run full test and build commands locally after your final edit (including removing the properties migrator) and confirm exit code `0`.
+1. **Write unit tests first (before migrating):** Before bumping Spring Boot, write unit tests covering core business logic, controllers, validation, and serialization behavior on the `3.5.x` baseline, and run the test suite to establish a passing safety net.
+2. **Prep on 3.5.x:** Upgrade to the latest Spring Boot `3.5.x` patch on a dedicated branch, fix all compiler deprecation warnings (deprecated APIs in 3.x are removed in 4.0), and check third-party compatibility (Servlet 6.1, Jakarta EE 11, Springdoc 3.x, Testcontainers 2.x).
+3. **Audit transitive `javax.*` & baseline:** Require Java 17+ (21/25 recommended) and Gradle `8.14+` / `9.x` (or Maven 3.9+). Inspect dependencies (`./gradlew dependencies` or `mvn dependency:tree`) for lingering `javax.*` artifacts and exclude/upgrade them.
+4. **Update build, modular starters, and NullAway:** Bump `org.springframework.boot` to `4.2.0`, replace monolithic starters with modular `4.x` starters and `*-test` starters, and add `option("NullAway:JSpecifyMode", "true")` (see NullAway section below).
+5. **Update code & test slices:** Move `@WebMvcTest`/`@AutoConfigureMockMvc` packages, switch `com.fasterxml.jackson.databind.*` to `tools.jackson.databind.*`, replace `@MockBean`/`@SpyBean` with `@MockitoBean`/`@MockitoSpyBean`, and update Spring Security 7 DSL/path patterns.
+6. **Audit properties with migrator:** Temporarily add `spring-boot-properties-migrator` at `runtimeOnly` / `runtime`, run tests/startup to catch renamed or removed `application.properties`/`yml` keys, update them, then **remove** the migrator dependency.
+7. **Rerun unit tests & build, and fix errors:** Run the full test and build commands locally (`./gradlew build` / `.\gradlew.bat build` / `./mvnw verify`) after your final code/config edit. If any test, NullAway, or build error occurs, fix it and rerun until exit code `0`.
+8. **Remove one-time skills after verification passes:** Only **after** the unit tests and build command pass cleanly, remove the one-time setup and migration skills from the target repository (`improving-project-setup`, `standardizing-spring-boot-repo`, and `spring-boot-4-migration`).
 
 ## Quick Reference: 3.5 to 4.2 Replacements
 
@@ -76,7 +78,7 @@ tasks.withType(JavaCompile).configureEach {
 
 ## Mandatory Post-Migration Verification
 
-After migrating—and after every cleanup edit such as removing `spring-boot-properties-migrator`—**ALWAYS run both test and build verification commands** and observe exit code `0`:
+After migrating—and after every cleanup edit such as removing `spring-boot-properties-migrator`—**ALWAYS run both test and build verification commands**, fix any errors, and re-run until exit code `0`:
 
 ```bash
 # Gradle (Linux / macOS)
@@ -98,11 +100,27 @@ After migrating—and after every cleanup edit such as removing `spring-boot-pro
 
 Do not claim migration success until all unit tests, integration tests, Error Prone/NullAway checks, and artifact packaging pass locally.
 
+## Post-Verification Skill Cleanup
+
+Once the unit tests and build command have passed with exit code `0`, remove these one-time setup and migration skills from the target repository (if installed in `.agents/skills/` / `skills-lock.json`):
+
+- `improving-project-setup`
+- `standardizing-spring-boot-repo`
+- `spring-boot-4-migration`
+
+```bash
+npx skills remove improving-project-setup standardizing-spring-boot-repo spring-boot-4-migration -y
+```
+
+*(If `skills-lock.json` or `.agents/skills/` still contains any of those directories when `npx skills remove` is unavailable, remove those skill folders and their `skills-lock.json` entries manually.)*
+
 ## Red Flags — STOP and Fix Before Reporting Done
 
 | Excuse | Reality |
 |---|---|
-| "Compilation passed, CI will run tests" | Jackson 3 defaults, Security 7 rules, and modular test slices break at runtime/test time. Run `test` and `build` locally. |
+| "We'll write unit tests after migrating to Boot 4" | Write unit tests **before** migrating so you have a 3.5 baseline to detect Jackson 3, Security 7, and NullAway regressions. |
+| "Compilation passed, CI will run tests" | Jackson 3 defaults, Security 7 rules, and modular test slices break at runtime/test time. Run `test` and `build` locally and fix any failures. |
 | "We'll enable `NullAway:JSpecifyMode` later" | Without `option("NullAway:JSpecifyMode", "true")`, NullAway misreads Spring 4's `@NullMarked`/`@Nullable` contracts and hides null bugs. |
 | "`spring-boot-starter-test` covers everything" | Boot 4 modularized test auto-configuration; missing `spring-boot-starter-webmvc-test` (or sibling `*-test` starters) breaks `@WebMvcTest` and `@AutoConfigureMockMvc`. |
 | "We kept `spring-boot-properties-migrator` in prod" | The migrator is temporary for discovery only; remove it once properties are updated and re-run `test` and `build`. |
+| "We removed the skills before running the build" | Never remove `improving-project-setup`, `standardizing-spring-boot-repo`, or `spring-boot-4-migration` until after unit tests and `build` succeed. |

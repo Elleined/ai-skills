@@ -41,15 +41,20 @@ jobs:
       - name: Build and test
         run: ./gradlew build --no-daemon
 
-      - name: Build and Push Docker Image
+      - name: Log in to Docker Hub
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: mr-smithers-excellent/docker-build-push@v6.11
+        uses: docker/login-action@v3
         with:
-          image: <docker-namespace>/<image-name>
-          tags: latest
-          registry: docker.io
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Build and Push Docker Image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: <docker-namespace>/<image-name>:latest
 ```
 
 ## 2. Dependabot (`.github/dependabot.yml`)
