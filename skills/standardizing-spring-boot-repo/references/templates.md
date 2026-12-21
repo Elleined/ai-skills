@@ -1,8 +1,119 @@
 # Templates for Standardizing a Spring Boot Repo
 
-Adapt placeholders (`<project-name>`, `<java-version>`, `<context-path>`, `<docker-image>`, `<port>`, etc.) to match the target repository's `build.gradle`, `settings.gradle`, `Dockerfile`, and `application.properties`.
+Adapt placeholders (`<project-name>`, `<java-version>`, `<base-package>`, `<context-path>`, `<docker-image>`, `<port>`, etc.) to match the target repository's `build.gradle`, `settings.gradle`, `Dockerfile`, and `application.properties`.
 
-## 1. GitHub Actions CI (`.github/workflows/ci.yml`)
+## 1. Maven → Gradle Groovy DSL & Dockerfile (Java 25 / Boot 3.5.x)
+
+### `settings.gradle`
+```groovy
+rootProject.name = '<artifactId>'
+```
+
+### `gradle.properties`
+```properties
+org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8
+```
+
+### `build.gradle`
+*(Keep Spring Boot `3.5.16` and `spring-boot-starter-web`, not Boot `4.x`'s `spring-boot-starter-webmvc`. Reference: [`build.gradle`](https://github.com/Elleined/file-server-api/blob/main/build.gradle).)*
+```groovy
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '3.5.16'
+    id 'io.spring.dependency-management' version '1.1.7'
+    id 'net.ltgt.errorprone' version '4.4.0'
+}
+
+group = '<groupId>'
+version = '<version>'
+description = '<description>'
+
+ext {
+    lombokVersion = '1.18.48'
+    // add project-specific library versions here
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
+configurations {
+    compileOnly {
+        extendsFrom annotationProcessor
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+    // Spring Boot 3.5.x uses 2.8.x; upgrade to 3.3.0 only when moving to Spring Boot 4.x
+    implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.5'
+
+    compileOnly "org.projectlombok:lombok:${lombokVersion}"
+    annotationProcessor "org.projectlombok:lombok:${lombokVersion}"
+
+    errorprone "com.uber.nullaway:nullaway:0.14.4"
+    errorprone "com.google.errorprone:error_prone_core:2.54.0"
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+import net.ltgt.gradle.errorprone.CheckSeverity
+
+tasks.withType(JavaCompile).configureEach {
+    options.errorprone {
+        check("NullAway", CheckSeverity.ERROR)
+        option("NullAway:AnnotatedPackages", "<base-package>")
+        option("NullAway:JSpecifyMode", "true")
+    }
+    // Include to disable NullAway on test code
+    if (name.toLowerCase().contains("test")) {
+        options.errorprone {
+            disable("NullAway")
+        }
+    }
+}
+
+tasks.named('bootJar') {
+    archiveFileName = "${project.name}.jar"
+}
+
+tasks.named('jar') {
+    enabled = false
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+    // Include only if test sources exist with zero @Test methods (Gradle 9 default fails)
+    failOnNoDiscoveredTests = false
+}
+```
+
+### `Dockerfile`
+```dockerfile
+FROM eclipse-temurin:25-jdk-alpine AS build
+WORKDIR /app
+COPY gradlew .
+COPY gradle ./gradle
+COPY build.gradle settings.gradle gradle.properties ./
+COPY src ./src
+RUN chmod +x gradlew && ./gradlew bootJar -x test --no-daemon
+
+FROM eclipse-temurin:25-jre-alpine
+WORKDIR /app
+COPY --from=build /app/build/libs/<final-jar-name>.jar .
+CMD ["java", "-jar", "<final-jar-name>.jar"]
+```
+
+## 2. GitHub Actions CI (`.github/workflows/ci.yml`)
 
 ```yaml
 name: <Project Name> CI
@@ -57,7 +168,7 @@ jobs:
           tags: <docker-namespace>/<image-name>:latest
 ```
 
-## 2. Dependabot (`.github/dependabot.yml`)
+## 3. Dependabot (`.github/dependabot.yml`)
 
 ```yaml
 version: 2
@@ -114,7 +225,7 @@ updates:
       prefix: "chore(docker)"
 ```
 
-## 3. `.gitignore` and `.dockerignore`
+## 4. `.gitignore` and `.dockerignore`
 
 ### `.gitignore`
 ```gitignore
@@ -166,7 +277,7 @@ HELP.md
 !/build/libs/<jar-name>.jar
 ```
 
-## 4. Environment & Spring Properties
+## 5. Environment, Spring Properties & `CORSConfig`
 
 ### Standard Frontend `ALLOWED_ORIGINS` (No Spaces After Commas)
 Covers Next.js/Nuxt/CRA/Docusaurus (`3000`), Vite preview (`4173`), Angular/Ember (`4200`), Astro (`4321`), Vite/SvelteKit/Remix/Qwik (`5173`), Storybook (`6006`), Gatsby (`8000`, `9000`), Vue CLI (`8080`), plus extra local slots (`4201`, `5174`, `5175`):
@@ -206,7 +317,37 @@ SPRING_OPENAPI_ENABLED=false
 LOG_LEVEL=INFO
 ```
 
-## 5. Production Docker Compose (`deployment/prod/docker-compose.yaml`)
+### `CORSConfig.java` (`<base-package>/CORSConfig.java`)
+Inspect all controller files in the target repository and include **only** the HTTP methods actually exposed by them in `.allowedMethods(...)` using `HttpMethod.<METHOD>.name()`:
+```java
+package <base-package>;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.web.servlet.config.annotation.CorsRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+
+@Configuration
+public class CORSConfig implements WebMvcConfigurer {
+
+    private final String[] allowedOrigins;
+
+    public CORSConfig(@Value("#{'${allowed-origins}'.split(',')}") String[] allowedOrigins) {
+        this.allowedOrigins = allowedOrigins;
+    }
+
+    @Override
+    public void addCorsMappings(CorsRegistry registry) {
+        registry.addMapping("/**")
+                .allowedOrigins(this.allowedOrigins)
+                .allowedMethods(HttpMethod.GET.name()) // include all HttpMethod.<METHOD>.name() used across controllers
+                .maxAge(3600); // 1 hour
+    }
+}
+```
+
+## 6. Production Docker Compose (`deployment/prod/docker-compose.yaml`)
 
 ```yaml
 services:
@@ -257,7 +398,7 @@ networks:
     external: false
 ```
 
-## 6. `README.md` Section Checklist
+## 7. `README.md` Section Checklist
 
 Include these sections in order using repo-relative links (never local `file:///` paths) and generic placeholders (`/path/to/...`):
 1. **Title & Summary** (runtime, framework, core purpose)
@@ -268,9 +409,9 @@ Include these sections in order using repo-relative links (never local `file:///
 6. **Setup & Running in Development Mode** (zero-config defaults, `cp` / PowerShell `Copy-Item` commands for `deployment/dev/.env`, IDE run instructions for `<MainApplication>` loading `deployment/dev/.env` in Run Configurations — omit manual terminal `bootRun` commands; health check `http://localhost:8090/<context-path>/actuator/health` expecting `{"status":"UP"}` + dev Swagger UI URL)
 7. **Setup & Running in Production Mode (Docker)** (`cp deployment/prod/.env.example deployment/prod/.env`, checklist of required/key settings including `ALLOWED_ORIGINS`, `UID`/`GID` via `id -u`/`id -g` for non-root `read_only: true` containers, `PORT=8091`, `IMAGE_TAG=latest`, `SPRING_OPENAPI_ENABLED=false`; host volume prep if applicable; `docker compose pull` then `docker compose up -d`; `ps`, `logs -f`, prod health check `http://localhost:8091/<context-path>/actuator/health` expecting `{"status":"UP"}`; day-2 `docker compose down` and `docker compose pull && docker compose up -d`; omit local Docker build instructions)
 8. **Access API Endpoints Easily** (single line for dev Swagger UI: `http://localhost:8090/<context-path>/swagger-ui/index.html`; omit prod Swagger UI, `Build & Test`, `API Overview`, and Postman links)
-9. **SonarQube Cloud Badges** (Quality Gate Status, Reliability Rating, Maintainability Rating, Security Rating at the very bottom of `README.md`; see Section 8 below)
+9. **SonarQube Cloud Badges** (Quality Gate Status, Reliability Rating, Maintainability Rating, Security Rating at the very bottom of `README.md`; see Section 9 below)
 
-## 7. `AGENTS.md` & `BRIEF.md` Outlines
+## 8. `AGENTS.md` & `BRIEF.md` Outlines
 
 Derive both files directly from the inspected repository (`build.gradle`, source packages, `application.properties`, `deployment/`, and `.agents/skills/`):
 
@@ -288,7 +429,7 @@ Keep high-level and scannable (for humans returning to the project):
 3. **Key Design Decisions:** Notable trade-offs and security/reliability choices made in the codebase.
 4. **Operations Snapshot:** Dev (`8090`) vs prod (`8091` Docker Compose) entry points, required env vars, and known gotchas.
 
-## 8. SonarQube Cloud Badges (`README.md` Bottom Section)
+## 9. SonarQube Cloud Badges (`README.md` Bottom Section)
 
 Place this section at the very bottom of `README.md` using the SonarQube Cloud **Quality Gate Status**, **Reliability Rating**, **Maintainability Rating**, and **Security Rating** badges. For **public** SonarCloud projects, omit `&token=<badge-token>`; for **private** projects, include `&token=<badge-token>` from **Project Information -> Badges**:
 
