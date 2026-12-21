@@ -26,7 +26,7 @@ Follow this order to avoid debugging layered failures simultaneously:
 5. **Update code & test slices:** Move `@WebMvcTest`/`@AutoConfigureMockMvc` packages, switch `com.fasterxml.jackson.databind.*` to `tools.jackson.databind.*`, replace `@MockBean`/`@SpyBean` with `@MockitoBean`/`@MockitoSpyBean`, and update Spring Security 7 DSL/path patterns.
 6. **Audit properties with migrator:** Temporarily add `spring-boot-properties-migrator` at `runtimeOnly` / `runtime`, run tests/startup to catch renamed or removed `application.properties`/`yml` keys, update them, then **remove** the migrator dependency.
 7. **Rerun unit tests & build, and fix errors:** Run the full test and build commands locally (`./gradlew build` / `.\gradlew.bat build` / `./mvnw verify`) after your final code/config edit. If any test, NullAway, or build error occurs, fix it and rerun until exit code `0`.
-8. **Remove one-time skills after verification passes:** Only **after** the unit tests and build command pass cleanly, remove the one-time setup and migration skills from the target repository (`improving-project-setup`, `standardizing-spring-boot-repo`, and `spring-boot-4-migration`).
+8. **Remove one-time skills after verification passes:** Only **after** the unit tests and build command pass cleanly, remove the one-time setup and migration skills from the target repository (`standardizing-spring-boot-repo` and `spring-boot-4-migration`).
 
 ## Quick Reference: 3.5 to 4.2 Replacements
 
@@ -104,12 +104,11 @@ Do not claim migration success until all unit tests, integration tests, Error Pr
 
 Once the unit tests and build command have passed with exit code `0`, remove these one-time setup and migration skills from the target repository (if installed in `.agents/skills/` / `skills-lock.json`):
 
-- `improving-project-setup`
 - `standardizing-spring-boot-repo`
 - `spring-boot-4-migration`
 
 ```bash
-npx skills remove improving-project-setup standardizing-spring-boot-repo spring-boot-4-migration -y
+npx skills remove standardizing-spring-boot-repo spring-boot-4-migration -y
 ```
 
 *(If `skills-lock.json` or `.agents/skills/` still contains any of those directories when `npx skills remove` is unavailable, remove those skill folders and their `skills-lock.json` entries manually.)*
@@ -123,4 +122,4 @@ npx skills remove improving-project-setup standardizing-spring-boot-repo spring-
 | "We'll enable `NullAway:JSpecifyMode` later" | Without `option("NullAway:JSpecifyMode", "true")`, NullAway misreads Spring 4's `@NullMarked`/`@Nullable` contracts and hides null bugs. |
 | "`spring-boot-starter-test` covers everything" | Boot 4 modularized test auto-configuration; missing `spring-boot-starter-webmvc-test` (or sibling `*-test` starters) breaks `@WebMvcTest` and `@AutoConfigureMockMvc`. |
 | "We kept `spring-boot-properties-migrator` in prod" | The migrator is temporary for discovery only; remove it once properties are updated and re-run `test` and `build`. |
-| "We removed the skills before running the build" | Never remove `improving-project-setup`, `standardizing-spring-boot-repo`, or `spring-boot-4-migration` until after unit tests and `build` succeed. |
+| "We removed the skills before running the build" | Never remove `standardizing-spring-boot-repo` or `spring-boot-4-migration` until after unit tests and `build` succeed. |
