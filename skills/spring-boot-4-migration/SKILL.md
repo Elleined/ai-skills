@@ -54,7 +54,6 @@ Spring Framework 7 and Spring Boot 4 annotate public APIs with JSpecify (`@NullM
 import net.ltgt.gradle.errorprone.CheckSeverity
 
 dependencies {
-    implementation 'org.jspecify:jspecify:1.0.1'
     errorprone 'com.google.errorprone:error_prone_core:2.53.0'
     errorprone 'com.uber.nullaway:nullaway:0.14.4'
 }
@@ -73,6 +72,7 @@ tasks.withType(JavaCompile).configureEach {
 }
 ```
 
+- **Do not add JSpecify to `build.gradle`:** Do not declare `org.jspecify:jspecify` in `dependencies` in `build.gradle`.
 - **JDK 21 toolchain note:** If building on Java 21 (instead of Java 25+), add `options.compilerArgs.add("-XDaddTypeAnnotationsToSymbol=true")` so `javac` preserves type-use annotations in symbols for NullAway.
 - **Expect new main-source fixes:** Spring methods like `MultipartFile.getOriginalFilename()`, `ObjectError.getDefaultMessage()`, `ResponseEntity.getBody()`, and `RestClient.ResponseSpec.body(...)` are `@Nullable` under JSpecify; handle nulls explicitly (null check, `Objects.requireNonNullElse`, or `@Nullable` from `org.jspecify.annotations`).
 

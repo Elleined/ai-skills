@@ -4,8 +4,8 @@ Personal collection of reusable AI agent skills.
 
 ## Available Skills
 
-- **standardizing-spring-boot-repo** — Migrate a Maven-based Spring Boot 3.x project to Gradle (Groovy DSL), Java 25, and Spring Boot 3.5.x, and refactor, modernize, or onboarding-proof a Spring Boot service with Docker Compose, CI, Dependabot, CORSConfig, environment templates, documentation, GitHub topics, and SonarQube Cloud.
-- **spring-boot-4-migration** — Upgrade Spring Boot 3.5 applications to Spring Boot 4.2 systematically with pre-migration unit tests, modular starters, Jackson 3, NullAway JSpecify mode, and post-verification cleanup.
+- **standardizing-spring-boot-repo** — Migrate a Maven-based Spring Boot 3.x project to Gradle (Groovy DSL), Java 25, and Spring Boot 3.5.x, and refactor, modernize, or onboarding-proof a Spring Boot service with a single-stage `eclipse-temurin:25-jdk-alpine` Dockerfile, JAR-only `.dockerignore`, Docker Compose, CI, Dependabot, CORSConfig, environment templates, documentation, GitHub topics, and SonarQube Cloud (removing `sonar-project.properties` if present).
+- **spring-boot-4-migration** — Upgrade Spring Boot 3.5 applications to Spring Boot 4.2 systematically with pre-migration unit tests, modular starters, Jackson 3, NullAway JSpecify mode (without adding `org.jspecify:jspecify` to `build.gradle`), and post-verification cleanup.
 
 ## Installation
 

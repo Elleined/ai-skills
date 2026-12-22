@@ -15,7 +15,7 @@ Reference templates live in [references/templates.md](./references/templates.md)
 
 | Component | Target Version | Notes |
 | :--- | :--- | :--- |
-| Java (Toolchain & Docker) | **25** | Use `eclipse-temurin:25-jdk-alpine` (build) and `eclipse-temurin:25-jre-alpine` (runtime) |
+| Java (Toolchain & Docker) | **25** | Use `eclipse-temurin:25-jdk-alpine` |
 | Gradle Wrapper | **9.9.4+** | Gradle 9.1.0+ is required for Java 25 daemon and toolchain support; use Groovy DSL (`build.gradle`, `settings.gradle`) |
 | Spring Boot | **3.5.16** | Final OSS patch of the 3.5 line; keeps `spring-boot-starter-web` (OSS EOL: June 2026) |
 | Dependency Management | **1.1.7** | `id 'io.spring.dependency-management' version '1.1.7'` |
@@ -68,6 +68,7 @@ Apply the target versions from the Quick Reference table above for **both** Mave
 1. **Create or update Groovy DSL Gradle files** at the repository root using the templates in [references/templates.md](./references/templates.md):
    - **If `pom.xml` exists (Maven → Gradle):** create `settings.gradle` (`rootProject.name = '<artifactId>'`), `gradle.properties` (`org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8`), and `build.gradle`.
    - **If already Gradle:** update `build.gradle` to Java `25`, Spring Boot `3.5.16`, Dependency Management `1.1.7`, Error Prone `4.4.0`, NullAway `0.14.4` (JSpecify mode), and Springdoc `2.8.x` *(skip creating `settings.gradle`/`gradle.properties` and skip deleting Maven files)*.
+   - **Do not** add `org.jspecify:jspecify` in `build.gradle`.
    - Keep Spring Boot `3.5.16` and `spring-boot-starter-web` (not Boot `4.x`'s `spring-boot-starter-webmvc`); match `bootJar.archiveFileName` to `<finalName>.jar` and disable the plain `jar` task so `build/libs/` contains only the executable JAR; set `failOnNoDiscoveredTests = false` only if test sources exist with zero `@Test` methods. Reference: [`build.gradle`](https://github.com/Elleined/file-server-api/blob/main/build.gradle).
 2. **Bootstrap or upgrade the Gradle Wrapper (`9.9.4+`):**
    - If `gradlew` already exists, bump it via `./gradlew wrapper --gradle-version 9.9.4 --distribution-type bin --no-daemon` (or `.\gradlew.bat` on Windows).
@@ -76,7 +77,7 @@ Apply the target versions from the Quick Reference table above for **both** Mave
      <path-to-gradle>\bin\gradle.bat wrapper --gradle-version 9.9.4 --distribution-type bin --no-daemon
      ```
    - Commit `gradlew`, `gradlew.bat`, `gradle/wrapper/gradle-wrapper.jar`, and `gradle/wrapper/gradle-wrapper.properties`.
-3. **Update `Dockerfile`** to the Java 25 multi-stage Gradle template in [references/templates.md](./references/templates.md).
+3. **Update `Dockerfile`** to the Java 25 template in [references/templates.md](./references/templates.md).
 4. **Update `.gitignore`** (see Step 4 below) so Maven `target/` entries are replaced with Gradle entries before building.
 5. **Verify before deleting Maven files:**
    - Run `.\gradlew.bat --version` (or `./gradlew --version`) and expect Gradle `9.9.4+` and JVM `25.x`.
@@ -111,7 +112,7 @@ npx skills add giuseppe-trisciuoglio/developer-kit -s spring-boot-openapi-docume
    git rm --cached deployment/dev/.env deployment/prod/.env
    ```
    *(Skip any path not currently tracked in `git ls-files`.)*
-4. Update or create `.dockerignore` to ignore `*` and allow only `!/build/libs/<jar-name>.jar` (removing nonexistent paths like `!/docker`). Reference: [`.dockerignore`](https://github.com/Elleined/file-server-api/blob/main/.dockerignore). *(Ensure `Dockerfile` copies the pre-built JAR or adjust `.dockerignore` if using a multi-stage build.)*
+4. Update or create `.dockerignore` following [references/templates.md](./references/templates.md) to ignore `*` and allow only `!/build/libs/<jar-name>.jar` (removing nonexistent paths like `!/docker`). Reference: [`.dockerignore`](https://github.com/Elleined/file-server-api/blob/main/.dockerignore).
 
 ### 5. CI & Dependabot
 
@@ -190,6 +191,8 @@ If `docker-compose.yml` exists at the repository root, move it to `deployment/pr
 
 ### 10. SonarQube Cloud Tags, Notifications & `README.md` Badges
 
+If `sonar-project.properties` exists at the repository root, delete it.
+
 Using `SONAR_TOKEN` (HTTP Basic auth with token as username and empty password, `-u "$SONAR_TOKEN:"`) against `https://sonarcloud.io`:
 
 1. **Tags (from project context):**
@@ -230,7 +233,7 @@ Run **after** verifying the Gradle build in Step 2 (so Maven files are only remo
 
 ## Verification
 
-- Confirm `gradlew --version` reports Gradle `9.9.4+` and JVM `25.x`, `build/libs/` contains only `<final-jar-name>.jar`, and *(if migrated from Maven)* Maven files (`pom.xml`, `mvnw`, `mvnw.cmd`, `.mvn/`) and `Jenkinsfile` are removed.
+- Confirm `gradlew --version` reports Gradle `9.9.4+` and JVM `25.x`, `build/libs/` contains only `<final-jar-name>.jar`, and `sonar-project.properties` and `Jenkinsfile` (plus Maven files `pom.xml`, `mvnw`, `mvnw.cmd`, `.mvn/` if migrated from Maven) are removed.
 - Check `.agents/skills/` and `skills-lock.json` to confirm the companion project skills are installed.
 - Run `git status` and `git ls-files` to confirm `.env`, `.gradle/`, and `.mvn/` are untracked while `.env.example` files are ready to commit, and local `.env` files still exist on disk.
 - Run `./gradlew build` (or `.\gradlew.bat build` on Windows) to verify compilation, static analysis, and tests pass without needing `.env` loaded *(unless Lombok removal was performed intentionally, in which case report the remaining Lombok-related compile errors)*.
