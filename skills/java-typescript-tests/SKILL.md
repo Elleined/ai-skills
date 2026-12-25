@@ -1,14 +1,15 @@
 ---
-name: writing-tests
+name: java-typescript-tests
 description: >-
   Writes or enhances strictly type-safe unit and integration tests for Java and TypeScript
   projects following the Arrange-Act-Assert (AAA) pattern. Use this skill when adding unit
-  tests covering happy and edge cases, improving existing tests only when incorrect or
-  deficient, adding feature-flow integration tests (e.g. login across controller and service),
-  or reducing hardcoded test values with argument matchers.
+  tests covering happy and edge cases (including validation and serialization behavior or
+  establishing a baseline before refactors/upgrades), improving existing tests only when
+  incorrect or deficient, adding feature-flow integration tests (e.g. login across
+  controller and service), or reducing hardcoded test values with argument matchers.
 ---
 
-# Writing Unit & Integration Tests (Java & TypeScript)
+# Java & TypeScript Unit & Integration Tests
 
 This skill guides adding and enhancing tests in **Java** and **TypeScript** codebases with
 strict type safety, clear **Arrange–Act–Assert (AAA)** structure, argument matchers to avoid
@@ -22,10 +23,14 @@ brittle hardcoded values, and minimal disruption to existing passing tests.
    false-positive assertion). Leave valid existing test cases untouched.
 2. **Cover both happy and edge cases in unit tests**: For every target class, function,
    service, or controller, add or enhance unit tests covering:
-   - **Happy path(s)**: standard valid inputs and expected outputs/side effects.
+   - **Core behavior & happy path(s)**: standard valid inputs and expected outputs/side effects.
+   - **Validation & serialization behavior**: request/input validation rules, DTO/JSON
+     serialization and deserialization quirks (where applicable).
    - **Edge & failure cases**: null/undefined/empty values, boundary values, missing records,
      duplicate/conflict states, invalid arguments, unauthorized/forbidden access, and
      downstream exceptions.
+   - **Baseline before major changes**: when preparing for a major refactor or framework
+     upgrade, run the test suite first to establish a passing baseline safety net.
 3. **Add 1–2 feature-flow integration tests**: After writing unit tests for a feature's
    units (e.g., service and controller), add **at least 1–2 integration tests** that exercise
    the real feature flow end-to-end across layers (e.g., **login**: request → controller →
