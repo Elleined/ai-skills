@@ -69,7 +69,7 @@ Apply the target versions from the Quick Reference table above for **both** Mave
    - **If `pom.xml` exists (Maven → Gradle):** create `settings.gradle` (`rootProject.name = '<artifactId>'`), `gradle.properties` (`org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8`), and `build.gradle`.
    - **If already Gradle:** update `build.gradle` to Java `25`, Spring Boot `3.5.16`, Dependency Management `1.1.7`, Error Prone `4.4.0`, NullAway `0.14.4` (JSpecify mode), and Springdoc `2.8.x` *(skip creating `settings.gradle`/`gradle.properties` and skip deleting Maven files)*.
    - **Do not** add `org.jspecify:jspecify` in `build.gradle`.
-   - Keep Spring Boot `3.5.16` and `spring-boot-starter-web` (not Boot `4.x`'s `spring-boot-starter-webmvc`); match `bootJar.archiveFileName` to `<finalName>.jar` and disable the plain `jar` task so `build/libs/` contains only the executable JAR; set `failOnNoDiscoveredTests = false` only if test sources exist with zero `@Test` methods. Reference: [`build.gradle`](https://github.com/Elleined/file-server-api/blob/main/build.gradle).
+   - Keep Spring Boot `3.5.16` and `spring-boot-starter-web` (not Boot `4.x`'s `spring-boot-starter-webmvc`); configure `bootJar` to `archiveFileName = "${project.name}.jar"` and disable the plain `jar` task (`enabled = false`) so `build/libs/` contains only the executable JAR. Update any tasks or `Dockerfile` entries that reference a versioned or plain jar name. Set `failOnNoDiscoveredTests = false` only if test sources exist with zero `@Test` methods. Reference: [`build.gradle`](https://github.com/Elleined/file-server-api/blob/main/build.gradle).
 2. **Bootstrap or upgrade the Gradle Wrapper (`9.9.4+`):**
    - If `gradlew` already exists, bump it via `./gradlew wrapper --gradle-version 9.9.4 --distribution-type bin --no-daemon` (or `.\gradlew.bat` on Windows).
    - If migrating from Maven and `gradle` is not installed globally, reuse a cached Gradle `9.9.4` distribution under `~/.gradle/wrapper/dists` (or install/download one outside the repo) and generate the wrapper:
@@ -151,10 +151,27 @@ npx skills add giuseppe-trisciuoglio/developer-kit -s spring-boot-openapi-docume
    - Add dev-ready `${VAR:default}` fallbacks (`PORT:8090`, `LOG_LEVEL:DEBUG`, `ALLOWED_ORIGINS`, `SPRING_OPENAPI_ENABLED:true`) so IDE runs work zero-config.
    - Standardize dev port to `8090` and prod port to `8091` across `application.properties`, `deployment/dev/.env*`, `deployment/prod/.env*`, and `README.md`.
    - Default `ALLOWED_ORIGINS` (and update dev/prod `.env` + `.env.example`) to the standard comma-separated frontend list with **no spaces** (from [references/templates.md](./references/templates.md)).
+   - Externalize Actuator health details:
+     - `src/main/resources/application.properties`: `management.endpoint.health.show-details=${HEALTH_SHOW_DETAILS:always}`
+     - `deployment/dev/.env.example`: `HEALTH_SHOW_DETAILS=always`
+     - `deployment/prod/.env.example`: `HEALTH_SHOW_DETAILS=never`
    - Remove `CONTEXT_PATH` from `.env`/`.env.example` if `server.servlet.context-path` is fixed.
-2. Add or update `CORSConfig.java` in `<base-package>` (see [references/templates.md](./references/templates.md)):
-   - Inspect all controller files (`@RestController` / `@Controller`) for their HTTP mapping annotations (`@GetMapping`, `@PostMapping`, `@PutMapping`, `@PatchMapping`, `@DeleteMapping`, `@RequestMapping(method = ...)`) and allow only those HTTP methods in `.allowedMethods(...)` using `HttpMethod.<METHOD>.name()` (e.g., `HttpMethod.GET.name()`, `HttpMethod.POST.name()`).
-3. In `src/test/resources/application.properties`:
+2. Ensure the main application class declares `public` on `main`:
+   ```diff
+   -	static void main(String[] args) {
+   +	public static void main(String[] args) {
+    		SpringApplication.run(Application.class, args);
+    	}
+   ```
+3. Add or update `CORSConfig.java` in `<base-package>` (see [references/templates.md](./references/templates.md)):
+   - Inspect all controller files (`@RestController` / `@Controller`) for their HTTP mapping annotations (`@GetMapping`, `@PostMapping`, `@PutMapping`, `@PatchMapping`, `@DeleteMapping`, `@RequestMapping(method = ...)`) to determine the exact HTTP methods exposed by the service.
+   - Inject `allowed-origins` and `allowed-methods` as `List<String>` with default empty values (`@Value("${allowed-origins:}")`, `@Value("${allowed-methods:}")`).
+   - Extract a private `transform(List<String> values)` helper that trims whitespace and filters out blank entries, and reuse it for both fields.
+   - Externalize the controller-derived HTTP methods into an `allowed-methods` property in `src/main/resources/application.properties` (env-backed with a default fallback, comma-separated, no spaces after commas).
+   - Add `ALLOWED_METHODS=<controller-methods>` to `deployment/dev/.env.example` and `deployment/prod/.env.example` (comma-separated, no spaces after commas).
+   - Remove the unused `HttpMethod` import if no longer needed.
+   - Update any relevant affected files (e.g., `docker-compose.yaml`, tests, docs).
+4. In `src/test/resources/application.properties`:
    - Remove empty placeholder workarounds (`PORT=`, `LOG_LEVEL=`, `ALLOWED_ORIGINS=`) and keep only explicit test overrides (plus any `@Value("${ENV_VAR}")` keys referenced directly by integration tests).
 
 ### 7. Production Docker Compose Hardening
@@ -166,7 +183,7 @@ If `docker-compose.yml` exists at the repository root, move it to `deployment/pr
 - Run non-root (`user: "${UID:-1000}:${GID:-1000}"`), `read_only: true`, `security_opt: [no-new-privileges:true]`, `cap_drop: [ALL]`, and `tmpfs: [/tmp:size=64m]`.
 - Parameterize `TZ=${TZ:-Asia/Manila}` and remove `/etc/localtime` and `/etc/timezone` bind mounts.
 - Set `JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75.0`, `deploy.resources.limits` (`memory`, `cpus`), and `json-file` log rotation (`max-size: "10m"`, `max-file: "5"`).
-- Require critical vars (`${VAR:?message}`) and default optional vars (`${VAR:-default}`).
+- Require critical vars (`${VAR:?message}`) and default optional vars (`${VAR:-default}`), including `HEALTH_SHOW_DETAILS=${HEALTH_SHOW_DETAILS:-never}`.
 - Fix healthcheck to probe `http://127.0.0.1:${PORT}/<context-path>/actuator/health` with `wget -q -O /dev/null` (not `wget --spider` against `${CONTAINER_NAME}`).
 - Remove redundant `ipam: driver: default`.
 
@@ -237,7 +254,8 @@ Run **after** verifying the Gradle build in Step 2 (so Maven files are only remo
 - Check `.agents/skills/` and `skills-lock.json` to confirm the companion project skills are installed.
 - Run `git status` and `git ls-files` to confirm `.env`, `.gradle/`, and `.mvn/` are untracked while `.env.example` files are ready to commit, and local `.env` files still exist on disk.
 - Run `./gradlew build` (or `.\gradlew.bat build` on Windows) to verify compilation, static analysis, and tests pass without needing `.env` loaded *(unless Lombok removal was performed intentionally, in which case report the remaining Lombok-related compile errors)*.
-- Confirm `CORSConfig.java` exists in `<base-package>` and its `.allowedMethods(...)` matches the HTTP methods used across all controller files.
+- Confirm the main application class uses `public static void main(String[] args)` and `CORSConfig.java` exists in `<base-package>` using `List<String>` injection with a `transform(List<String> values)` helper (no hardcoded `.allowedMethods(...)` or unused `HttpMethod` import), and that `allowed-methods` / `ALLOWED_METHODS` contains only the HTTP methods used across all controller files.
+- Confirm `HEALTH_SHOW_DETAILS` is externalized (`${HEALTH_SHOW_DETAILS:always}` in `application.properties`, `always` in `deployment/dev/.env.example`, `never` in `deployment/prod/.env.example`, and `${HEALTH_SHOW_DETAILS:-never}` in `deployment/prod/docker-compose.yaml`).
 - Check `README.md`, `AGENTS.md`, `BRIEF.md`, and `.env.example` for stale defaults, personal filesystem paths, or `file:///` links, and confirm the SonarQube Cloud badges (Quality Gate Status, Reliability Rating, Maintainability Rating, Security Rating) appear cleanly at the bottom of `README.md`.
 - Run `gh repo view <owner>/<repo> --json repositoryTopics` to confirm the repository topics reflect the project context and stay within 20 topics.
 - Query `https://sonarcloud.io/api/components/show?component=<sonar-project-key>` and `https://sonarcloud.io/api/notifications/list` to confirm SonarQube Cloud tags and the three notifications (`CeReportTaskFailure`, `NewAlerts`, `NewIssues`) are active.
@@ -252,7 +270,7 @@ Run **after** verifying the Gradle build in Step 2 (so Maven files are only remo
 | `:test FAILED` — *did not discover any tests to execute* | Gradle 9 fails when test sources exist with no `@Test` methods | Set `failOnNoDiscoveredTests = false` in `tasks.named('test')` until real tests are added |
 | `spring-boot-starter-webmvc` not found | That starter rename is Spring Boot **4.x** only | Keep `spring-boot-starter-web` on Spring Boot 3.5.x |
 | Springdoc `3.3.0` crashes on startup | `springdoc-openapi` `3.x` requires Spring Boot **4.x** | Use `2.8.x` (e.g., `2.8.5`) on Spring Boot 3.5.x; switch to `3.3.0` after upgrading to Boot 4.x |
-| Spaces after commas in `ALLOWED_ORIGINS` | `@Value("#{'${allowed-origins}'.split(',')}")` does not trim whitespace | Keep commas tight with no spaces |
+| Spaces after commas in `ALLOWED_ORIGINS` / `ALLOWED_METHODS` | SpEL `@Value("#{'${allowed-origins}'.split(',')}")` does not trim whitespace | Use `@Value("${allowed-origins:}") List<String>` with a `transform(...)` helper that trims and filters blanks; still keep commas tight in `.env.example` |
 | Adding `.env` to `.gitignore` without untracking | Tracked `.env` stays tracked until removed from index | Run `git rm --cached deployment/dev/.env deployment/prod/.env` |
 | Empty `PORT=` or `MAX_FILE_SIZE=` in test properties | Masks missing defaults | Rely on `${VAR:default}` in main properties; set real values in test properties |
 | `wget --spider http://${CONTAINER_NAME}:...` in healthcheck | Fails against container name / BusyBox spider | Use `wget -q -O /dev/null http://127.0.0.1:${PORT}/...` |

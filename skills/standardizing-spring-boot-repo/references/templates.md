@@ -291,7 +291,7 @@ logging.level.<base-package>=${LOG_LEVEL:DEBUG}
 
 management.endpoints.access.default=read_only
 management.endpoints.web.exposure.include=health,info
-management.endpoint.health.show-details=always
+management.endpoint.health.show-details=${HEALTH_SHOW_DETAILS:always}
 
 spring.servlet.multipart.max-file-size=${MAX_FILE_SIZE:3MB}
 spring.servlet.multipart.max-request-size=${MAX_FILE_SIZE:3MB}
@@ -300,6 +300,7 @@ server.tomcat.max-swallow-size=-1
 spring.threads.virtual.enabled=true
 
 allowed-origins=${ALLOWED_ORIGINS:http://localhost:3000,http://localhost:4173,http://localhost:4200,http://localhost:4201,http://localhost:4321,http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:6006,http://localhost:8000,http://localhost:8080,http://localhost:9000}
+allowed-methods=${ALLOWED_METHODS:<controller-http-methods>} # e.g., GET,POST (comma-separated, no spaces; restrict to methods used in controllers)
 
 springdoc.api-docs.enabled=${SPRING_OPENAPI_ENABLED:true}
 springdoc.swagger-ui.enabled=${SPRING_OPENAPI_ENABLED:true}
@@ -313,13 +314,14 @@ LOG_LEVEL=INFO
 ```
 
 ### `CORSConfig.java` (`<base-package>/CORSConfig.java`)
-Inspect all controller files in the target repository and include **only** the HTTP methods actually exposed by them in `.allowedMethods(...)` using `HttpMethod.<METHOD>.name()`:
+Inspect all controller files to determine the exact HTTP methods exposed, externalize them to `allowed-methods` / `ALLOWED_METHODS` (comma-separated, no spaces), inject `allowed-origins` and `allowed-methods` as `List<String>` with default empty values, and normalize both using a `transform(List<String> values)` helper (remove any unused `HttpMethod` import if converting from hardcoded methods):
 ```java
 package <base-package>;
 
+import java.util.List;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.HttpMethod;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
@@ -327,17 +329,31 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 public class CORSConfig implements WebMvcConfigurer {
 
     private final String[] allowedOrigins;
+    private final String[] allowedMethods;
 
-    public CORSConfig(@Value("#{'${allowed-origins}'.split(',')}") String[] allowedOrigins) {
-        this.allowedOrigins = allowedOrigins;
+    public CORSConfig(
+            @Value("${allowed-origins:}") List<String> allowedOrigins,
+            @Value("${allowed-methods:}") List<String> allowedMethods
+    ) {
+        this.allowedOrigins = this.transform(allowedOrigins);
+        this.allowedMethods = this.transform(allowedMethods);
     }
 
     @Override
     public void addCorsMappings(CorsRegistry registry) {
         registry.addMapping("/**")
                 .allowedOrigins(this.allowedOrigins)
-                .allowedMethods(HttpMethod.GET.name()) // include all HttpMethod.<METHOD>.name() used across controllers
+                .allowedMethods(this.allowedMethods)
+                .allowedHeaders("*")
+                .allowCredentials(true)
                 .maxAge(3600); // 1 hour
+    }
+
+    private String[] transform(List<String> values) {
+        return values.stream()
+                .map(String::trim)
+                .filter(value -> !value.isEmpty())
+                .toArray(String[]::new);
     }
 }
 ```
@@ -363,6 +379,8 @@ services:
       - MAX_FILE_SIZE=${MAX_FILE_SIZE:-3MB}
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:?ALLOWED_ORIGINS is required}
+      - ALLOWED_METHODS=${ALLOWED_METHODS:-<controller-http-methods>}
+      - HEALTH_SHOW_DETAILS=${HEALTH_SHOW_DETAILS:-never}
       - SPRING_OPENAPI_ENABLED=${SPRING_OPENAPI_ENABLED:-false}
     ports:
       - "${PORT}:${PORT}"
