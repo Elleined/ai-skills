@@ -352,7 +352,7 @@ public class CORSConfig implements WebMvcConfigurer {
 ```
 
 ### `ExceptionController.java`
-Use `@RestControllerAdvice` instead of `@ControllerAdvice`, return `ResponseEntity` static factory methods (e.g., `ResponseEntity.badRequest().body(...)`, `ResponseEntity.status(...).body(...)`), and consolidate handlers returning the same HTTP status:
+Use `@RestControllerAdvice` instead of `@ControllerAdvice`, return `ProblemDetail` directly (do **not** wrap in `ResponseEntity`), do **not** add a logger, and consolidate handlers returning the same HTTP status:
 ```java
 @RestControllerAdvice
 public class ExceptionController {
@@ -361,8 +361,8 @@ public class ExceptionController {
             IllegalArgumentException.class,
             IOException.class
     })
-    public ResponseEntity<String> handleBadRequest(Exception ex) {
-        return ResponseEntity.badRequest().body(ex.getMessage());
+    public ProblemDetail handleBadRequest(Exception ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
     }
 }
 ```
