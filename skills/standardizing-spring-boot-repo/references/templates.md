@@ -314,46 +314,39 @@ LOG_LEVEL=INFO
 ```
 
 ### `CORSConfig.java` (`<base-package>/CORSConfig.java`)
-Inspect all controller files to determine the exact HTTP methods exposed, externalize them to `allowed-methods` / `ALLOWED_METHODS` (comma-separated, no spaces), inject `allowed-origins` and `allowed-methods` as `List<String>` with default empty values, and normalize both using a `transform(List<String> values)` helper (remove any unused `HttpMethod` import if converting from hardcoded methods):
+Inspect all controller files to determine the exact HTTP methods exposed, externalize them to `allowed-methods` / `ALLOWED_METHODS` (comma-separated, no spaces), inject `allowed-origins` and `allowed-methods` as `List<String>` with default empty values, and pass `.toArray(String[]::new)` in `addCorsMappings` (remove any unused `HttpMethod` import if converting from hardcoded methods):
 ```java
 package <base-package>;
-
-import java.util.List;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
+import java.util.List;
+
 @Configuration
 public class CORSConfig implements WebMvcConfigurer {
 
-    private final String[] allowedOrigins;
-    private final String[] allowedMethods;
+    private final List<String> allowedOrigins;
+    private final List<String> allowedMethods;
 
     public CORSConfig(
             @Value("${allowed-origins:}") List<String> allowedOrigins,
             @Value("${allowed-methods:}") List<String> allowedMethods
     ) {
-        this.allowedOrigins = this.transform(allowedOrigins);
-        this.allowedMethods = this.transform(allowedMethods);
+        this.allowedOrigins = allowedOrigins;
+        this.allowedMethods = allowedMethods;
     }
 
     @Override
     public void addCorsMappings(CorsRegistry registry) {
         registry.addMapping("/**")
-                .allowedOrigins(this.allowedOrigins)
-                .allowedMethods(this.allowedMethods)
+                .allowedOrigins(this.allowedOrigins.toArray(String[]::new))
+                .allowedMethods(this.allowedMethods.toArray(String[]::new))
                 .allowedHeaders("*")
                 .allowCredentials(true)
                 .maxAge(3600); // 1 hour
-    }
-
-    private String[] transform(List<String> values) {
-        return values.stream()
-                .map(String::trim)
-                .filter(value -> !value.isEmpty())
-                .toArray(String[]::new);
     }
 }
 ```
