@@ -141,7 +141,7 @@ npx skills add giuseppe-trisciuoglio/developer-kit -s spring-boot-openapi-docume
    - Ignore `version-update:semver-major`
    - Group updates and set commit prefixes: `chore(deps)`, `chore(ci)`, `chore(docker)`.
 
-### 6. Spring Properties & `CORSConfig`
+### 6. Spring Properties, `CORSConfig` & `ExceptionController`
 
 1. In `src/main/resources/application.properties`:
    - Match the section structure and Boot 3.5.x actuator properties (`management.endpoints.access.default=read_only`), keeping only sections that apply to the service:
@@ -171,7 +171,11 @@ npx skills add giuseppe-trisciuoglio/developer-kit -s spring-boot-openapi-docume
    - Add `ALLOWED_METHODS=<controller-methods>` to `deployment/dev/.env.example` and `deployment/prod/.env.example` (comma-separated, no spaces after commas).
    - Remove the unused `HttpMethod` import if no longer needed.
    - Update any relevant affected files (e.g., `docker-compose.yaml`, tests, docs).
-4. In `src/test/resources/application.properties`:
+4. Update `ExceptionController` (if present; see [references/templates.md](./references/templates.md)):
+   - Replace `@ControllerAdvice` with `@RestControllerAdvice`.
+   - Use `ResponseEntity` static factory methods (e.g., `ResponseEntity.badRequest().body(...)`, `ResponseEntity.status(...).body(...)`, etc.).
+   - Consolidate handlers that return the same HTTP status (e.g., `400 Bad Request`) into a single `@ExceptionHandler` method accepting multiple exception classes.
+5. In `src/test/resources/application.properties`:
    - Remove empty placeholder workarounds (`PORT=`, `LOG_LEVEL=`, `ALLOWED_ORIGINS=`) and keep only explicit test overrides (plus any `@Value("${ENV_VAR}")` keys referenced directly by integration tests).
 
 ### 7. Production Docker Compose Hardening
@@ -255,6 +259,7 @@ Run **after** verifying the Gradle build in Step 2 (so Maven files are only remo
 - Run `git status` and `git ls-files` to confirm `.env`, `.gradle/`, and `.mvn/` are untracked while `.env.example` files are ready to commit, and local `.env` files still exist on disk.
 - Run `./gradlew build` (or `.\gradlew.bat build` on Windows) to verify compilation, static analysis, and tests pass without needing `.env` loaded *(unless Lombok removal was performed intentionally, in which case report the remaining Lombok-related compile errors)*.
 - Confirm the main application class uses `public static void main(String[] args)` and `CORSConfig.java` exists in `<base-package>` using `List<String>` injection with a `transform(List<String> values)` helper (no hardcoded `.allowedMethods(...)` or unused `HttpMethod` import), and that `allowed-methods` / `ALLOWED_METHODS` contains only the HTTP methods used across all controller files.
+- Confirm `ExceptionController` (if present) uses `@RestControllerAdvice`, returns `ResponseEntity` static factory methods (e.g., `ResponseEntity.badRequest().body(...)`), and consolidates handlers returning the same HTTP status (e.g., `handleBadRequest`).
 - Confirm `HEALTH_SHOW_DETAILS` is externalized (`${HEALTH_SHOW_DETAILS:always}` in `application.properties`, `always` in `deployment/dev/.env.example`, `never` in `deployment/prod/.env.example`, and `${HEALTH_SHOW_DETAILS:-never}` in `deployment/prod/docker-compose.yaml`).
 - Check `README.md`, `AGENTS.md`, `BRIEF.md`, and `.env.example` for stale defaults, personal filesystem paths, or `file:///` links, and confirm the SonarQube Cloud badges (Quality Gate Status, Reliability Rating, Maintainability Rating, Security Rating) appear cleanly at the bottom of `README.md`.
 - Run `gh repo view <owner>/<repo> --json repositoryTopics` to confirm the repository topics reflect the project context and stay within 20 topics.

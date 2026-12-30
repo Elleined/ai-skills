@@ -272,7 +272,7 @@ HELP.md
 !/build/libs/<jar-name>.jar
 ```
 
-## 5. Environment, Spring Properties & `CORSConfig`
+## 5. Environment, Spring Properties, `CORSConfig` & `ExceptionController`
 
 ### Standard Frontend `ALLOWED_ORIGINS` (No Spaces After Commas)
 Covers Next.js/Nuxt/CRA/Docusaurus (`3000`), Vite preview (`4173`), Angular/Ember (`4200`), Astro (`4321`), Vite/SvelteKit/Remix/Qwik (`5173`), Storybook (`6006`), Gatsby (`8000`, `9000`), Vue CLI (`8080`), plus extra local slots (`4201`, `5174`, `5175`):
@@ -354,6 +354,22 @@ public class CORSConfig implements WebMvcConfigurer {
                 .map(String::trim)
                 .filter(value -> !value.isEmpty())
                 .toArray(String[]::new);
+    }
+}
+```
+
+### `ExceptionController.java`
+Use `@RestControllerAdvice` instead of `@ControllerAdvice`, return `ResponseEntity` static factory methods (e.g., `ResponseEntity.badRequest().body(...)`, `ResponseEntity.status(...).body(...)`), and consolidate handlers returning the same HTTP status:
+```java
+@RestControllerAdvice
+public class ExceptionController {
+
+    @ExceptionHandler({
+            IllegalArgumentException.class,
+            IOException.class
+    })
+    public ResponseEntity<String> handleBadRequest(Exception ex) {
+        return ResponseEntity.badRequest().body(ex.getMessage());
     }
 }
 ```
